@@ -28,4 +28,6 @@ jobs:
           PY
           cp assets/r25-music.json "$dest/assets/"
           cp scripts/lab/prepare_r25_music.py "$dest/scripts/lab/"
-          echo "C7_MUSIC_SOURCE_STAGED_LOCAL"
+          mkdir -p "$dest/weapons"
+          cp experiments/DREAD_MD/d01/tools/weapon_src/palettized/{0_soco_pal,5_motosserra_pal}.png "$dest/weapons/"
+          echo "C7_MUSIC_AND_MELEE_SOURCE_STAGED_LOCAL"
