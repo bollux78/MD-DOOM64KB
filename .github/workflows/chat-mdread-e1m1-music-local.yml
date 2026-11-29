@@ -1,0 +1,31 @@
+name: Chat Oclusao - stage C7 music locally for MDREAD
+on:
+  push:
+    branches: [chat-mdread-e1m1-music-local]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stage:
+    if: github.repository == 'bollux78/MD-DOOM64KB' && github.ref == 'refs/heads/chat-mdread-e1m1-music-local'
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Copy verified C7 source to x360 local research directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dest="$HOME/.local/share/ferret-research/chat-c7-music-source"
+          mkdir -p "$dest/assets" "$dest/scripts/lab"
+          python3 - <<'PY'
+          import hashlib,json,base64
+          t=next(t for t in json.load(open('assets/r25-music.json'))['tracks'] if t['name']=='E1M1')
+          assert hashlib.sha256(base64.b64decode(t['zgm'])).hexdigest()=='c11af29ce6f4d110fb4a84c5cc24f5b28048451afa2d28da3edf681c8748ac94'
+          PY
+          cp assets/r25-music.json "$dest/assets/"
+          cp scripts/lab/prepare_r25_music.py "$dest/scripts/lab/"
+          echo "C7_MUSIC_SOURCE_STAGED_LOCAL"
