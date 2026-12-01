@@ -305,7 +305,11 @@ for v in $variants
     # The ELF's raw loadable image is the real occupied ROM content, unlike
     # sizebnd's 128 KiB-rounded .bin. Compare actual linked footprint against our 4 MiB cap.
     set -l rawout "$dest/_payload-$v.tmp"
-    "$HOME/mars/m68k-elf/bin/m68k-elf-objcopy" -O binary out/release/rom.out "$rawout"; or exit 1
+    set -l objcopy "$HOME/mars/m68k-elf/bin/m68k-elf-objcopy"
+    if set -q DOOM_MD_GDK
+        set objcopy "$DOOM_MD_GDK/bin/m68k-elf-objcopy"
+    end
+    "$objcopy" -O binary out/release/rom.out "$rawout"; or exit 1
     stat -c %s "$rawout" > "$dest/payload-$v.txt"; or exit 1
     rm -f "$rawout"
     set built $built $id
