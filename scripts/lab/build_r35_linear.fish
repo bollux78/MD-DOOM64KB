@@ -276,8 +276,8 @@ for v in $variants
     end
     if set -q DOOM_R39F_BUILD
         switch "$DOOM_R39F_BUILD"
-            case control dither3
-                if test "$DOOM_R39F_BUILD" = dither3
+            case control dither3 cheats
+                if contains -- "$DOOM_R39F_BUILD" dither3 cheats
                     if not set -q DOOM_R39F_DITHER3; or test "$DOOM_R39F_DITHER3" != 1
                         echo 'R39f dither3 build requires DOOM_R39F_DITHER3=1'
                         exit 2

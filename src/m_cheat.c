@@ -51,6 +51,21 @@ static cheatseq_t cheat_def[] =
 
 static const int16_t num_cheats = sizeof(cheat_def) / sizeof (cheatseq_t);
 
+boolean C_CheatAllowed(void)
+{
+    return _g_gamestate == GS_LEVEL && _g_usergame && !_g_demoplayback &&
+           _g_player.mo != NULL && _g_player.playerstate == PST_LIVE &&
+           _g_player.health > 0;
+}
+
+boolean C_ExecuteCheat(int16_t which)
+{
+    if (!C_CheatAllowed() || which < R39FC_CHAINSAW || which > R39FC_END)
+        return false;
+    cheat_def[which].cheat_function();
+    return true;
+}
+
 
 static boolean cht_CheckCheat(cheatseq_t *cht, char data1)
 {

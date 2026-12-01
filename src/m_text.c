@@ -56,6 +56,7 @@
 #include "r39d_dither.h"
 #include "r39f_dither.h"
 #include "r39e_audio.h"
+#include "m_cheat.h"
 
 
 #define DISABLE_QUIT_DOOM
@@ -144,6 +145,7 @@ static void M_ChooseSkill(int16_t choice);
 static void M_LoadGame(int16_t choice);
 static void M_SaveGame(int16_t choice);
 static void M_Options(int16_t choice);
+static void M_Cheats(int16_t choice);
 static void M_EndGame(int16_t choice);
 static void M_QuitDOOM(int16_t choice);
 
@@ -202,6 +204,7 @@ enum
   selectlevel,
 #endif
   options,
+  cheats_menu,
 #if !defined DISABLE_SAVE_GAME
   loadgame,
   savegame,
@@ -226,6 +229,7 @@ static const menuitem_t MainMenu[]=
   {1,"Select Level", M_SelectLevel},
 #endif
   {1,"Options",   M_Options},
+  {1,"Cheats",    M_Cheats},
 #if !defined DISABLE_SAVE_GAME
   {1,"Load game", M_LoadGame},
   {1,"Save game", M_SaveGame},
@@ -344,6 +348,63 @@ static void M_ChooseSkill(int16_t choice)
 
 /////////////////////////////
 //
+// R39f-cheats: one additional entry in the existing main menu.
+// Reuse the original effects, without adding per-frame gameplay state.
+static void M_CheatAction(int16_t choice)
+{
+    static const int16_t actions[] = {
+        R39FC_GOD, R39FC_NOCLIP, R39FC_KEYS, R39FC_AMMO, R39FC_CHAINSAW,
+        R39FC_INVULNERABILITY, R39FC_BERSERK, R39FC_INVISIBILITY,
+        R39FC_RADIATION, R39FC_MAP, R39FC_LIGHT, R39FC_NEXT, R39FC_END
+    };
+    if (choice < 0 || choice >= (int16_t)(sizeof actions / sizeof actions[0]))
+        return;
+    if (!C_ExecuteCheat(actions[choice])) {
+        M_StartMessage("START A LIVE GAME FIRST", NULL);
+        return;
+    }
+    if (actions[choice] == R39FC_NEXT || actions[choice] == R39FC_END)
+        M_ClearMenus();
+}
+
+static void M_DrawCheats(void)
+{
+    V_DrawString(13, 2, 12, "R39F CHEATS");
+    V_DrawString(28, 5, 12, (_g_player.cheats & CF_GODMODE) ? "On" : "Off");
+    V_DrawString(28, 6, 12, (_g_player.cheats & CF_NOCLIP) ? "On" : "Off");
+    V_DrawString(3, 20, 12, "A: APPLY  B: BACK  START: RETURN");
+}
+
+static const menuitem_t CheatsMenu[] = {
+    {1, "God Mode", M_CheatAction},
+    {1, "No Clipping", M_CheatAction},
+    {1, "Weapons Ammo Keys", M_CheatAction},
+    {1, "Weapons and Ammo", M_CheatAction},
+    {1, "Chainsaw", M_CheatAction},
+    {1, "Invulnerability", M_CheatAction},
+    {1, "Berserk", M_CheatAction},
+    {1, "Invisibility", M_CheatAction},
+    {1, "Radiation Suit", M_CheatAction},
+    {1, "Full Map", M_CheatAction},
+    {1, "Light Goggles", M_CheatAction},
+    {1, "Next Level", M_CheatAction},
+    {1, "Show Ending", M_CheatAction}
+};
+static const menu_t CheatsDef = {
+    sizeof CheatsMenu / sizeof CheatsMenu[0], CheatsMenu, M_DrawCheats,
+    6, 5, &MainDef, cheats_menu
+};
+
+static void M_Cheats(int16_t choice)
+{
+    UNUSED(choice);
+    if (!C_CheatAllowed()) {
+        M_StartMessage("START A LIVE GAME FIRST", NULL);
+        return;
+    }
+    M_SetupNextMenu(&CheatsDef);
+}
+
 // LOAD GAME MENU
 //
 

@@ -1,0 +1,124 @@
+name: R39f-cheats - original cell renderer with menu cheats
+on:
+  push:
+    branches: [r39f-cheats]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: r39f-cheats
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - name: Restore verified local shareware input and pinned soundtrack
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,lzma,pathlib
+          root=pathlib.Path.home()
+          expected='1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771'
+          candidates=[pathlib.Path('scripts/doom1.wad'),root/'Projetos/doom-md/assets/wads/doom1.wad',root/'Projetos/doom-assets/doom1.wad',root/'Projetos/doom-assets/DOOM1.WAD']
+          for p in candidates:
+              if p.is_file():
+                  b=p.read_bytes()
+                  if len(b)==4196020 and hashlib.sha256(b).hexdigest()==expected:
+                      pathlib.Path('scripts/doom1.wad').write_bytes(b)
+                      print('Pinned shareware input verified')
+                      break
+          else:raise SystemExit('Verified local DOOM1.WAD not found; no input assets uploaded')
+          data=lzma.decompress(pathlib.Path('assets/r18-e1m1.vgm.xz').read_bytes())
+          assert hashlib.sha256(data).hexdigest()=='64a7a0748953a4bd35b75735b9f4b7c1c89c0f3f4aa43395485cadd7e88a8226'
+          pathlib.Path('res/e1m1.vgm').write_bytes(data)
+          PY
+      - name: Validate historical rendering and menu source
+        shell: bash
+        run: |
+          fish -n scripts/lab/build_r35_linear.fish
+          fish -n scripts/build_silent.fish
+          python3 -m py_compile scripts/lab/test_r39f_cheats.py scripts/lab/r39fc_rsp.py
+          python3 scripts/lab/test_r25_music.py
+          python3 scripts/lab/test_r27_group.py
+          python3 - <<'PY'
+          import pathlib,subprocess
+          for name in ('src/i_genesisv.c','src/i_genesis.c','src/g_game.c','src/r39f_dither.h','scripts/gen_colormap_cells.py'):
+              assert pathlib.Path(name).read_bytes()==subprocess.check_output(['git','show','e396c1c0c6850de795fda171da0a3cd37272505f:'+name]),name
+          s=pathlib.Path('src/m_text.c').read_text()
+          assert '{1,"Cheats",    M_Cheats}' in s and 'C_ExecuteCheat(actions[choice])' in s
+          print('Historical renderer, gameplay loop, input and dither sources unchanged')
+          PY
+      - name: Compile R39f-cheats PLAY with Off Checker Vertical and full episode
+        shell: bash
+        run: |
+          env DOOM_R35D_CHECKER=1 DOOM_R37_BSP_PROFILE=0 DOOM_R38_TIME_PROFILE=0 \
+            DOOM_R39C_VARIANT=mall DOOM_R39D_DITHER_TOGGLE=1 \
+            DOOM_R39E_AUDIO_TOGGLES=1 DOOM_R39F_DITHER3=1 DOOM_R39F_BUILD=cheats \
+            DOOM_R20_BGM_VGM="$GITHUB_WORKSPACE/res/e1m1.vgm" \
+            fish scripts/lab/build_r35_linear.fish cell-play
+          mkdir -p dist/r39f-cheats
+          cp dist/r35/doom-md-r39f-cheats-cell-play.bin dist/r35/doom-md-r39f-cheats-cell-play.elf dist/r35/flags-doom-md-r39f-cheats-cell-play.txt dist/r39f-cheats/
+          cp docs/review-r39f/R39F-CHEATS.md dist/r39f-cheats/README.md
+      - name: Export target ABI for independent runtime inspection
+        shell: bash
+        run: |
+          tool="$HOME/mars/m68k-elf/bin"
+          "$tool/m68k-elf-gcc" -m68000 -std=gnu11 -DSGDK_GCC -Isrc -Icompat -I"$HOME/mars/m68k-elf/inc" -c scripts/lab/r39fc_layout.c -o "$RUNNER_TEMP/r39fc-layout.o"
+          "$tool/m68k-elf-objcopy" -O binary -j .rodata "$RUNNER_TEMP/r39fc-layout.o" dist/r39f-cheats/target-layout.bin
+          "$tool/m68k-elf-nm" dist/r39f-cheats/doom-md-r39f-cheats-cell-play.elf > dist/r39f-cheats/symbols.txt
+          "$tool/m68k-elf-size" -A dist/r39f-cheats/doom-md-r39f-cheats-cell-play.elf > dist/r39f-cheats/sections.txt
+      - name: Audit ROM identity budgets and original feature flags
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,struct,subprocess,os
+          d=pathlib.Path('dist/r39f-cheats')
+          p=d/'doom-md-r39f-cheats-cell-play.bin';b=p.read_bytes()
+          assert b[0x100:0x110]==b'SEGA MEGA DRIVE '
+          assert b[0x120:0x150].rstrip()==b'doom-md-r39f-cheats-cell-play'
+          assert 0<len(b)<=4194304
+          assert struct.unpack_from('>II',b,0x1a0)==(0,len(b)-1)
+          flags=set((d/'flags-doom-md-r39f-cheats-cell-play.txt').read_text().split())
+          required={'-DDOOM_R24_EPISODE','-DDOOM_R25_MUSIC','-DDOOM_R26_FLOW','-DDOOM_R29_MULTI','-DDOOM_R29_XGM2','-DDOOM_R30_NATIVE','-DDOOM_R31_SFX','-DDOOM_R39F_DITHER3','-DDOOM_R39E_AUDIO_TOGGLES','-DDOOM_R39C_MOVEP_CACHE','-DDOOM_R39C_MOVEP_MAP'}
+          assert required<=flags,required-flags
+          assert not {'-DDOOM_R22_PIXEL4','-DTIMEDEMO','-DMENU_TEST','-DPLAYTEST'}&flags
+          assert len((d/'target-layout.bin').read_bytes())==44
+          manifest={'name':p.name,'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'source_commit':os.environ['GITHUB_SHA'],'historical_base':'e396c1c0c6850de795fda171da0a3cd37272505f','renderer':'38x22 cells, 8x8 screen pixels per sample','dithering':['Off','Checker','Vertical'],'default_dithering':'Checker','episode':'E1M1-E1M9','menu':'one extra Cheats entry in historical MainMenu','runtime_status':'pending'}
+          (d/'MANIFEST.json').write_text(json.dumps(manifest,indent=2)+'\n')
+          print(json.dumps(manifest,indent=2))
+          PY
+      - name: BlastEm real menu and joypad regression
+        shell: bash
+        run: |
+          export M68K_NM="$HOME/mars/m68k-elf/bin/m68k-elf-nm"
+          export M68K_OBJDUMP="$HOME/mars/m68k-elf/bin/m68k-elf-objdump"
+          blastem="$HOME/Projetos/blastem64-1.0.0/blastem"
+          test -x "$blastem"
+          python3 scripts/lab/test_r39f_cheats.py --blastem "$blastem" \
+            --rom dist/r39f-cheats/doom-md-r39f-cheats-cell-play.bin \
+            --elf dist/r39f-cheats/doom-md-r39f-cheats-cell-play.elf \
+            --layout dist/r39f-cheats/target-layout.bin --out dist/r39f-cheats/runtime
+      - name: Package verified ROM
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json,pathlib,zipfile
+          d=pathlib.Path('dist/r39f-cheats')
+          r=json.loads((d/'runtime/R39F-CHEATS-RUNTIME.json').read_text());assert r['stage']=='complete'
+          m=json.loads((d/'MANIFEST.json').read_text());m['runtime_status']='PASS: BlastEm real menu and joypad tests';(d/'MANIFEST.json').write_text(json.dumps(m,indent=2)+'\n')
+          with zipfile.ZipFile(d/'R39f-cheats.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for p in (d/'doom-md-r39f-cheats-cell-play.bin',d/'README.md',d/'MANIFEST.json',d/'runtime/R39F-CHEATS-RUNTIME.json'):z.write(p,p.name)
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: doom-md-r39f-cheats
+          path: dist/r39f-cheats/
+          if-no-files-found: warn
+          retention-days: 90
+
