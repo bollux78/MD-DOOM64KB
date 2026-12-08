@@ -1,0 +1,43 @@
+name: Export original Doom VGM soundtrack
+run-name: Doom VGM archive
+on:
+  push:
+    branches: [chat-export-doom-vgm]
+    paths: ['.github/workflows/chat-export-doom-vgm.yml']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore and verify the 12 original VGM tracks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p export
+          python3 - <<'PY'
+          import importlib.util,json,base64,hashlib,pathlib
+          spec=importlib.util.spec_from_file_location('restore','scripts/lab/prepare_r25_music.py')
+          mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+          src=json.loads(pathlib.Path('assets/r25-music.json').read_text())
+          tracks=src['tracks']
+          assert {x['name'] for x in tracks}=={f'E1M{i}' for i in range(1,10)}|{'Intro','Inter','End'}
+          assert len(tracks)==12
+          for t in tracks:
+              packed=base64.b64decode(t['zgm'],validate=True)
+              assert hashlib.sha256(packed).hexdigest()==t['sha256_zgm']
+              raw=mod.decode(packed);mod.validate(raw)
+              assert hashlib.sha256(raw).hexdigest()==t['sha256_vgm']
+              (pathlib.Path('export')/(t['name']+'.vgm')).write_bytes(raw)
+              print('VERIFIED',t['name'],len(raw),t['sha256_vgm'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Doom-VGM-12-faixas
+          path: export/*.vgm
+          if-no-files-found: error
+          retention-days: 7
